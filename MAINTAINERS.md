@@ -35,6 +35,12 @@ Once `CNGPU_SYNC_TOKEN` is set:
 - `cngpu.github.io`'s `sync-seo.yml` pulls `cngpu/cngpu-data@main`, regenerates `data/cards.json`, all 26 `/cards/<id>/` pages, `sitemap.xml`, and `llms*.txt`, and opens/updates the `chore/sync-seo` PR using `CNGPU_SYNC_TOKEN` — which **automatically triggers `validate-cards` CI** cleanly.
 - Review and merge the green `chore/sync-seo` PR → GitHub Pages publishes to `cngpu.org`.
 
+### Without `CNGPU_SYNC_TOKEN` (current state)
+
+- `cngpu-data` merges do not notify the site; `sync-seo.yml` still runs daily at 02:00 UTC, so the site lags by up to a day.
+- When there is a change, the job pushes `chore/sync-seo` and runs `validate-cards` on it, but the org setting "Allow GitHub Actions to create pull requests" is off, so it cannot open the PR itself. The run ends with a warning containing a compare link: open the PR from that link, wait for `validate-cards`, approve, merge.
+- To sync immediately instead of waiting for the daily run, use Option A below.
+
 ### Manual Fallback (Before `CNGPU_SYNC_TOKEN` Is Configured, or Local Sync)
 
 ```bash
@@ -49,6 +55,12 @@ python3 scripts/build_site.py --check
 ```
 
 ---
+
+### Misplaced PRs (someone edits `data/cards.json` in `cngpu.github.io`)
+
+`validate-cards` fails such PRs with a message pointing to this repository. Do not merge them with an admin override; the next sync would silently overwrite the change. Either ask the author to reopen it here, or port the change yourself into `cards/<id>.json` with a `Co-authored-by: <author>` trailer, link the new PR, and close the old one. Reply template:
+
+> 感谢贡献！卡片数据现在统一维护在 https://github.com/cngpu/cngpu-data ，网站的 `data/cards.json` 是自动生成的，直接改会被覆盖。麻烦把同样的改动提到 `cngpu-data` 的 `cards/<card-id>.json`（或者我们帮你搬过去并保留你的署名）。
 
 ## 3. Syncing to the CLI (`cngpu/cngpu-kit`)
 
