@@ -1,0 +1,33 @@
+name: notify-consumers
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "cards/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dispatch-site-sync:
+    name: dispatch-site-sync
+    runs-on: ubuntu-latest
+    steps:
+      - name: Notify cngpu/cngpu.github.io to sync cards.json and rebuild site
+        env:
+          SYNC_TOKEN: ${{ secrets.CNGPU_SYNC_TOKEN }}
+          SHA: ${{ github.sha }}
+        run: |
+          if [ -z "$SYNC_TOKEN" ]; then
+            echo "::notice::CNGPU_SYNC_TOKEN secret is not set; skipping automatic dispatch to cngpu/cngpu.github.io. Configure CNGPU_SYNC_TOKEN per MAINTAINERS.md or trigger sync-seo.yml manually."
+            exit 0
+          fi
+          curl -fsSL -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${SYNC_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            https://api.github.com/repos/cngpu/cngpu.github.io/dispatches \
+            -d "{\"event_type\":\"cngpu-data-updated\",\"client_payload\":{\"ref\":\"main\",\"sha\":\"${SHA}\"}}"
+          echo "Dispatched cngpu-data-updated (sha=${SHA}) to cngpu/cngpu.github.io."

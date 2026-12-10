@@ -39,6 +39,7 @@ scripts/
    ```bash
    python3 scripts/validate.py
    ```
+5. **Review rubric & maintainer workflow**: See [`spec/LIGHTING-RUBRIC.md`](spec/LIGHTING-RUBRIC.md) for card-lighting audit standards and [`MAINTAINERS.md`](MAINTAINERS.md) for merging and syncing updates to `cngpu.org` and `cngpu-kit`.
 
 ## Repository Naming Convention (For Future Repositories)
 
