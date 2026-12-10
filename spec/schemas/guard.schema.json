@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/cngpu/cngpu-data/blob/main/spec/schemas/guard.schema.json",
+  "title": "CNGPU Per-Card Performance Regression Guards (cngpu-guards/v1)",
+  "type": "object",
+  "required": ["schema_version", "card", "hardware", "guards"],
+  "properties": {
+    "schema_version": {"const": "cngpu-guards/v1"},
+    "card": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+    "hardware": {"type": "string", "minLength": 1},
+    "guards": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "card", "capability_id", "title", "impl", "metric", "unit", "baseline_value", "min_value", "calibrated_regression"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "card": {"type": "string", "minLength": 1},
+          "capability_id": {"type": "string", "minLength": 1},
+          "title": {"type": "string", "minLength": 1},
+          "impl": {"type": "string", "minLength": 1},
+          "metric": {"type": "string", "minLength": 1},
+          "unit": {"type": "string", "minLength": 1},
+          "baseline_value": {"type": "number"},
+          "min_value": {"type": "number"},
+          "calibrated_regression": {"type": ["object", "null"]}
+        }
+      }
+    }
+  }
+}

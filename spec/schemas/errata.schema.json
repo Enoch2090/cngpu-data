@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/cngpu/cngpu-data/blob/main/spec/schemas/errata.schema.json",
+  "title": "CNGPU Per-Card Errata Pack (cngpu-kb/v2)",
+  "type": "object",
+  "required": ["schema_version", "hardware", "entries"],
+  "properties": {
+    "schema_version": {"const": "cngpu-kb/v2"},
+    "hardware": {"type": "string", "minLength": 1},
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "arch", "sdk", "title", "tags", "root_cause", "fix", "evidence", "source_repo", "verified_by", "probe", "apply"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "arch": {"type": "string"},
+          "sdk": {"type": "string"},
+          "title": {"type": "string", "minLength": 1},
+          "tags": {"type": "array", "items": {"type": "string"}},
+          "symptom_patterns": {"type": "array", "items": {"type": "string"}},
+          "root_cause": {"type": "string", "minLength": 1},
+          "fix": {"type": "string", "minLength": 1},
+          "evidence": {"type": "string", "minLength": 1},
+          "source_repo": {"type": "string", "minLength": 1},
+          "verified_by": {"enum": ["local-hw", "upstream-reported"]},
+          "probe": {
+            "type": "object",
+            "required": ["kind", "suite", "impl", "timeout_s", "positive_signal", "calibrated_positive"],
+            "properties": {
+              "kind": {"enum": ["static", "micro", "none"]},
+              "suite": {"type": "string"},
+              "impl": {"type": ["string", "null"]},
+              "timeout_s": {"type": "number"},
+              "positive_signal": {"type": "string"},
+              "calibrated_positive": {"type": ["object", "null"]}
+            }
+          },
+          "apply": {
+            "type": "object",
+            "properties": {
+              "env": {"type": "object"},
+              "build_flags": {"type": "array", "items": {"type": "string"}},
+              "patches": {"type": "array"}
+            }
+          }
+        }
+      }
+    }
+  }
+}

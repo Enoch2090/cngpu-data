@@ -1,0 +1,20 @@
+name: validate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate-data:
+    name: validate-data
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate all cards, errata, capabilities, guards, and baselines
+        run: python3 scripts/validate.py
+      - name: Verify cards.json bundle compilation
+        run: python3 scripts/build_cards_bundle.py --out /tmp/cards.json --strip-cli-only
