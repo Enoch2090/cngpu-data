@@ -220,17 +220,17 @@
       "tags": ["kernel", "int64", "division", "compiler", "perf"],
       "symptom_patterns": ["int64.*div", "non-pow2.*div", "mp_22.*slow"],
       "root_cause": "Hardware integer division on mp_22 emulates 64-bit non-power-of-2 division in software, creating up to a 10x latency penalty in inner indexing loops.",
-      "fix": "Use uint32 indexing where range permits, precompute magic multipliers (fast_divmod), or align dimensions to powers of 2.",
-      "evidence": "Documented in lx6800/s4000-infra docs/TROUBLESHOOTING.md.",
+      "fix": "Use uint32 indexing where range permits, precompute magic multipliers (fast_divmod), align dimensions to powers of 2, or switch a flat 1D grid to a 2D (row, column) grid so the per-element divisions disappear.",
+      "evidence": "Documented in lx6800/s4000-infra docs/TROUBLESHOOTING.md; reproduced on MTT S4000 (mp_22, MUSA 5.2) in Enoch2090/project-maya: a flat 31.5M-thread grid with 3 int64 div/mod per element costs 8.9 ms per call (42 GB/s), while a 2D (token, head) grid costs 0.8-1 ms; split_q 341 -> 26 ms, rope 144 -> 47 ms, 1.2 s total on a 32K prompt (docs/musa/QWEN4EXP_SPEEDUP_2026-12-15.md section 4.2).",
       "source_repo": "lx6800/s4000-infra",
-      "verified_by": "upstream-reported",
+      "verified_by": "local-hw",
       "probe": {
         "kind": "none",
         "suite": "mcc",
         "impl": null,
         "timeout_s": 0,
         "positive_signal": "Kernel performance rule of thumb",
-        "calibrated_positive": null
+        "calibrated_positive": {"date": "2026-12-15", "env": "MTT S4000 x2, MUSA 5.2 / mp_22", "evidence": "flat grid 3 int64 div/mod per element: 8.9 ms per 31.5M-thread call (42 GB/s); 2D grid 0.8-1 ms"}
       },
       "apply": {
         "env": {},
@@ -257,6 +257,84 @@
         "timeout_s": 0,
         "positive_signal": "Architecture guidance",
         "calibrated_positive": null
+      },
+      "apply": {
+        "env": {},
+        "build_flags": [],
+        "patches": []
+      }
+    },
+    {
+      "id": "S4000-DP4A-001",
+      "arch": "mp_22",
+      "sdk": "MUSA 5.2",
+      "title": "Signed __dp4a(int) runs at 3.7 lane-ops/cycle/SM on mp_22; the unsigned overload calls native __musa_dot8_u32 at 46.7",
+      "tags": ["dp4a", "int8", "dot", "kernel", "perf"],
+      "symptom_patterns": ["__dp4a", "dot8", "int8.*dot.*slow"],
+      "root_cause": "On mp_22 (__MUSA_ARCH__ = 220) the >310 scalar-loop branch of mp_ext_61_intrinsics.hpp is not compiled. The signed overload __dp4a(int) builds two int4 vectors (4 byte extracts + 4 sign extends each) and calls __musa_dot8_s32, which itself runs at 3.70 lane-ops/cycle/SM; the signed path measures 3.68. The unsigned overload __dp4a(unsigned) calls __musa_dot8_u32 directly and measures 46.7.",
+      "fix": "Rewrite signed int8 dots as the exact unsigned-byte identity sum(a*b) = dot8_u32(a+128, b+128) - 128*(sum a + sum b) - 4*128*128 so the dot runs on __musa_dot8_u32 (bit-identical in int32). The equivalent dp4a_bias helper already exists in src/kernels/cuda/glm_fast.cu; the unsigned overload can also be called directly.",
+      "evidence": "Measured on MTT S4000 (mp_22, MUSA 5.2) with research/mp22/dp4a_bench.mu: signed __dp4a 3.68, __musa_dot8_s32 3.70, unsigned __dp4a 46.70, __musa_dot8_u32 46.68 lane-ops/cycle/SM. Applied in Enoch2090/project-maya docs/musa/QWEN4EXP_SPEEDUP_2026-12-15.md: dense 8.75 -> 5.4 ms/token, experts 4.95 -> 2.9 ms/token, 32K decode 25.1 -> 28.95 tok/s after the Q6_K change. GLM rounds R54/R57/R58/R60 in docs/musa/perf/ROUNDS.md had already used dp4a_bias on q6_idot and dw_rdna<22>.",
+      "source_repo": "Enoch2090/project-maya",
+      "verified_by": "local-hw",
+      "probe": {
+        "kind": "micro",
+        "suite": "mcc_microbench",
+        "impl": "research/mp22/dp4a_bench.mu",
+        "timeout_s": 60,
+        "positive_signal": "signed __dp4a below 5 and unsigned __dp4a above 30 lane-ops/cycle/SM",
+        "calibrated_positive": {"date": "2026-12-15", "env": "MTT S4000 x2, MUSA 5.2 / mp_22", "evidence": "signed 3.68, __musa_dot8_s32 3.70, unsigned 46.70, __musa_dot8_u32 46.68 lane-ops/cycle/SM"}
+      },
+      "apply": {
+        "env": {},
+        "build_flags": [],
+        "patches": []
+      }
+    },
+    {
+      "id": "S4000-GRAPH-001",
+      "arch": "mp_22",
+      "sdk": "MUSA 5.2",
+      "title": "Window graph instantiation is rejected above ~550 nodes with invalid argument and no node index",
+      "tags": ["graph", "capture", "limit", "instantiate"],
+      "symptom_patterns": ["musaGraphInstantiateWithParams", "invalid argument", "errNode.*nil"],
+      "root_cause": "musaGraphInstantiateWithParams refuses graphs above roughly 550 nodes on mp_22, returning invalid argument with result=0 and errNode=nil. Measured with the engine's own window graph: 11 layers = 546 nodes accepted, 12 layers = 606 rejected, 12 layers from layer 24 = 594 rejected; the limit is the node count, independent of which layers are captured.",
+      "fix": "Capture the window in segments of at most 10 layers (multiple graphs) and launch them in order; start segment i+1 after the host has serviced the last layer of segment i and published its flag.",
+      "evidence": "docs/musa/QWEN4EXP_SPEEDUP_2026-12-15.md section 2.2 (MTT S4000, MUSA 5.2, project-maya main 09a935bb).",
+      "source_repo": "Enoch2090/project-maya",
+      "verified_by": "local-hw",
+      "probe": {
+        "kind": "micro",
+        "suite": "musa_graph",
+        "impl": null,
+        "timeout_s": 0,
+        "positive_signal": "instantiating a 606-node captured graph fails with invalid argument",
+        "calibrated_positive": {"date": "2026-12-13", "env": "MTT S4000 x4, MUSA 5.2 / mp_22", "evidence": "11 layers 546 nodes accepted, 12 layers 606 nodes rejected with invalid argument"}
+      },
+      "apply": {
+        "env": {},
+        "build_flags": [],
+        "patches": []
+      }
+    },
+    {
+      "id": "S4000-WARP-001",
+      "arch": "mp_22",
+      "sdk": "MUSA 5.2",
+      "title": "Partial-warp early exit (threadIdx.y != 0 return in a 32x8 block) deadlocks inside captured graphs on mp_22",
+      "tags": ["warp", "syncthreads", "shuffle", "graph", "deadlock"],
+      "symptom_patterns": ["threadIdx\\.y.*return", "syncthreads.*hang", "shfl_xor_sync.*deadlock"],
+      "root_cause": "MUSA's physical warp is 128 threads while kernels are compiled for 32-lane warps. A 256-thread block with 224 threads returning early leaves 32 live lanes sharing a physical warp with 96 exited lanes; __syncthreads and full-mask __shfl_xor_sync never complete. A direct launch can still finish, but the same kernel hangs when launched from a captured graph.",
+      "fix": "Launch whole physical warps: use dim3(32, 1) for that block so all lanes stay alive (or keep all 128 lanes participating). Arithmetic unchanged.",
+      "evidence": "native_router's route kernel (route<<<1, dim3(32, 8)>>>) hung the window graph at layer 0 (the doorbell never fired) and was fixed with dim3(32, 1); docs/musa/QWEN4EXP_SPEEDUP_2026-12-15.md section 2.2 and docs/MUSA_MAYA.md (the host launch geometry must report 32, not the driver's 128).",
+      "source_repo": "Enoch2090/project-maya",
+      "verified_by": "local-hw",
+      "probe": {
+        "kind": "micro",
+        "suite": "musa_graph",
+        "impl": null,
+        "timeout_s": 0,
+        "positive_signal": "graph capture of the 256-thread partial block hangs; dim3(32,1) completes",
+        "calibrated_positive": {"date": "2026-12-13", "env": "MTT S4000 x4, MUSA 5.2 / mp_22", "evidence": "window graph hung at layer 0 with dim3(32,8); completed with dim3(32,1)"}
       },
       "apply": {
         "env": {},
