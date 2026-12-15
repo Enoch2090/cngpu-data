@@ -51,6 +51,59 @@
           "url": "https://github.com/lx6800/s4000-infra/blob/main/docs/TROUBLESHOOTING.md"
         }
       ]
+    },
+    {
+      "name": "project-maya",
+      "repo": "https://github.com/Enoch2090/project-maya",
+      "maintainers": [
+        "Enoch2090"
+      ],
+      "status": "verified",
+      "verifiedAt": "2026-12-15",
+      "summary": "Project Maya（Strata 引擎）的 MUSA 移植：在 MTT S4000 上跑通并优化 GLM-5.3-Flash 与 Qwen3.8-Flash-Next，含原生量化算子与稀疏注意力重写；Qwen3.8 达 40 tok/s decode、2,090 tok/s prefill。",
+      "scope": [
+        "推理加速",
+        "量化算子",
+        "融合算子",
+        "稀疏注意力",
+        "专家缓存",
+        "投机解码",
+        "微基准画像",
+        "诊断工具"
+      ],
+      "frameworks": [
+        "Strata / Maya",
+        "MUSA 5.2",
+        "GGUF"
+      ],
+      "highlights": [
+        "Qwen3.8-Flash-Next（Q5_K_M+Q6_K 混合 105 GB，2×S4000，32K 输入 + 128 token 贪心，`--serve` 后缀草稿 17 窗口、107/109 接受）：decode 25.1 → 40.0 tok/s（24.96-25.02 ms/token，单次最好 40.31），prefill 977 → 2,086-2,093 tok/s（15.66-15.70 s）",
+        "质量与一致性：PPL 7.066（基线 7.061，+0.005 在 ±0.02 门内），128 token 输出流与基线 `/tmp/det1.out` 逐 token 相同；kernel 级逐位或给出 max|d|（norm 640 为 1 ulp、inject 为 1.6e-5 of scale）",
+        "根因：mp_22 上带符号 `__dp4a(int)` 为 int4 构造加 `__musa_dot8_s32`（3.68 lane-ops/cycle/SM），无符号 `__dp4a` 直通 `__musa_dot8_u32`（46.7）；沿用 GLM 轮次 R54/R57/R58/R60 的 `dp4a_bias` 恒等式扩到 Q5_K、IQ4_NL、shared expert 与输出头，dense 8.75 → 5.4 ms/token、专家 4.95 → 2.9 ms/token",
+        "预填充 QSA 稀疏注意力改 dense shared-prefix GEMM：实测 158,720 个 query 的 top-2051 等于 cells 0..2047 加至多 3 个 tail cell，qsa attn 10,632 → 781 ms（13.6×）；indexer scores 改稠密 FP32 GEMM 1,043 → 337 ms；扁平网格 int64 除法修复共减 1.2 s",
+        "共享专家与 HC/router：shared expert IQ4_NL 一次解码复用 8 列（1.200 → 0.352 ms/层），Q6_K 形状分派与 HOIST（32K -1.24 ms/token），`resident_plan` 并行建表（4.94 → 2.71 ms/窗），HC+router+plan+PLE 42.56 → 35.07 ms/窗",
+        "GLM-5.3-Flash（4×S4000，DFlash2 草稿器 `--spec 5`）：decode 20.8 tok/s（短提示）、128K 16.5 tok/s；prefill 128K 1,091 tok/s、32K 845 tok/s",
+        "平台定位与修复：窗口图约 550 节点上限（改 ≤10 层分段捕获）、`route` 在 128 线程物理 warp 下提前退出导致图内死锁（改 32-lane block）、commit 嵌套捕获被拒、`__HIPCC__` 使 tensor-core 分支被编译掉、`wall_clock64` 实测 45.72 ns/tick",
+        "23 个独立微基准在 `research/mp22/`；完整记录含构建与复现命令、否定方向表与开关表：`docs/musa/QWEN4EXP_SPEEDUP_2026-12-15.md`"
+      ],
+      "links": [
+        {
+          "label": "Qwen3.8-Flash-Next on MUSA 全记录（构建、复现、开关、否定方向）",
+          "url": "https://github.com/Enoch2090/project-maya/blob/main/docs/musa/QWEN4EXP_SPEEDUP_2026-12-15.md"
+        },
+        {
+          "label": "GLM 轮次记录（MUSA 平台事实与优化轮次）",
+          "url": "https://github.com/Enoch2090/project-maya/blob/main/docs/musa/perf/ROUNDS.md"
+        },
+        {
+          "label": "GLM-5.3-Flash 在 4×S4000 上的部署与实测",
+          "url": "https://github.com/Enoch2090/project-maya/blob/main/docs/MUSA_MAYA.md"
+        },
+        {
+          "label": "微基准源码（research/mp22）",
+          "url": "https://github.com/Enoch2090/project-maya/tree/main/research/mp22"
+        }
+      ]
     }
   ],
   "upstream": [
